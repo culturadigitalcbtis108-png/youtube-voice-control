@@ -1,0 +1,22 @@
+YOUTUBE VOICE CONTROL — versión inicial
+
+QUÉ INCLUYE
+- Aplicación web adaptable a celular, tablet y computadora.
+- Reconocimiento de voz en español cuando el navegador lo admite.
+- Órdenes básicas: buscar, pausa, continuar, siguiente y anterior.
+- Reproductor oficial integrado de YouTube.
+- Búsqueda integrada mediante YouTube Data API (requiere una clave API gratuita de Google).
+- Sin clave API, abre la búsqueda de YouTube en otra pestaña como alternativa.
+
+IMPORTANTE
+1. Para que el micrófono funcione, el sitio debe abrirse mediante HTTPS (o localhost).
+2. La escucha continua depende del navegador y puede detenerse por ahorro de batería, cambio de pestaña o políticas del sistema.
+3. Sin una clave de YouTube Data API, la aplicación no puede listar automáticamente resultados dentro de su propia pantalla. La alternativa abre YouTube para seleccionar un video.
+4. El reproductor integrado está sujeto a las restricciones, disponibilidad, anuncios y políticas de YouTube. Algunos videos no permiten reproducción incrustada.
+5. La clave API se guarda en el almacenamiento local del navegador. Para una publicación pública, restringe la clave en Google Cloud a la API de YouTube Data API v3 y al dominio de tu aplicación. No compartas una clave sin restricciones.
+
+PRUEBA LOCAL
+- Abre index.html en un servidor local HTTPS o en localhost. Abrir el archivo directamente puede impedir el uso del micrófono.
+
+PUBLICACIÓN
+- Sube index.html a un hosting estático HTTPS. Puede utilizarse un servicio con plan gratuito. El archivo no requiere servidor propio.
