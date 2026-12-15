@@ -26,50 +26,43 @@
 </aside></div><p class="foot">El micrófono requiere permiso del navegador y una conexión HTTPS. La disponibilidad de reproducción depende de las restricciones de YouTube.</p>
 </main>
 <script>
-const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,last='',rec=null,listeningRequested=false,gotSpeech=false;
+const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,last='',rec=null;
 const say=t=>$('status').textContent=t;
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SR){
- rec=new SR();rec.lang='es-MX';rec.interimResults=true;rec.continuous=true;
- rec.onstart=()=>{$('mic').classList.add('active');say('Te estoy escuchando… habla ahora.');};
- rec.onend=()=>{
-  $('mic').classList.remove('active');
-  if(listeningRequested){
-   setTimeout(()=>{if(listeningRequested){try{rec.start()}catch(e){say('No se pudo reactivar el micrófono: '+e.message)}}},300);
-  }else if(!gotSpeech){say('No detecté voz. Pulsa Hablar y comienza a hablar enseguida.');}
- };
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SpeechRecognition){
+ $('compat').textContent='Micrófono disponible';
+ rec=new SpeechRecognition();
+ rec.lang='es-MX';
+ rec.interimResults=false;
+ rec.continuous=false;
+ rec.onstart=()=>{$('mic').classList.add('active');say('Escuchando… habla ahora.');};
+ rec.onend=()=>{$('mic').classList.remove('active');if(continuous){setTimeout(()=>{try{rec.start()}catch(e){}},650)}};
  rec.onerror=e=>{
   $('mic').classList.remove('active');
-  if(e.error==='no-speech'){say('No detecté voz. Pulsa Hablar y habla enseguida.');return}
-  listeningRequested=false;
-  say('Error de reconocimiento: '+e.error+'. Revisa el permiso del micrófono y la conexión de Brave.');
+  const errors={ 'no-speech':'El navegador no detectó voz. Comprueba que el micrófono esté captando sonido.', 'not-allowed':'Brave no tiene permiso para usar el micrófono.', 'service-not-allowed':'Brave bloqueó el servicio de reconocimiento de voz.', 'network':'El servicio de reconocimiento de voz no responde por la red.' };
+  say(errors[e.error]||('Error de micrófono: '+e.error));
  };
  rec.onresult=e=>{
-  for(let i=e.resultIndex;i<e.results.length;i++){
-   const result=e.results[i],t=result[0].transcript.trim();
-   if(t)$('heard').textContent='“'+t+'”';
-   if(result.isFinal&&t){
-    gotSpeech=true;command(t);
-    if(!continuous){listeningRequested=false;try{rec.stop()}catch(e){}}
-   }
-  }
+  const t=e.results[e.results.length-1][0].transcript.trim();
+  $('heard').textContent='“'+t+'”';
+  command(t);
  };
- $('compat').textContent='Reconocimiento de voz disponible';
 }else{
- $('compat').textContent='Voz no compatible en este navegador';
- say('El navegador no ofrece reconocimiento de voz. Prueba actualizar Brave.');
+ $('compat').textContent='Voz no disponible';
+ $('listen').disabled=true;
+ say('Este navegador no ofrece reconocimiento de voz. Actualiza Brave o revisa sus permisos.');
 }
 $('listen').onclick=()=>{
- if(!rec){say('Reconocimiento de voz no disponible en este navegador.');return}
- continuous=false;listeningRequested=true;gotSpeech=false;
- try{rec.start()}catch(e){say('El micrófono ya está activo o esperando.');}
+ if(!rec)return;
+ continuous=false;
+ try{rec.start()}catch(e){say('El micrófono ya está activo.');}
 };
 $('continuous').onclick=()=>{
- if(!rec){say('Reconocimiento de voz no disponible.');return}
- continuous=!continuous;$('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');
- listeningRequested=continuous;
- if(continuous){gotSpeech=false;try{rec.start()}catch(e){}}
- else{try{rec.stop()}catch(e){}say('Escucha continua desactivada.');}
+ if(!rec)return;
+ continuous=!continuous;
+ $('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');
+ if(continuous){try{rec.start()}catch(e){}}
+ else{try{rec.stop()}catch(e){}}
 };
 function command(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(/\b(pausa|pausar|deten|detener|stop)\b/.test(t)){pause();return}if(/\b(continua|reanuda|reproducir|play)\b/.test(t)&&!/(busca|buscar|pon|reproduce)/.test(t)){play();return}if(/\b(siguiente|otra cancion|next)\b/.test(t)){next();return}if(/\b(anterior|atras)\b/.test(t)){previous();return}if(/pantalla completa/.test(t)){full();return}let q=raw.replace(/^(por favor\s+)?(youtube\s+)?(busca|buscar|ponme|pon|reproduce|quiero escuchar|quiero oir)\s+/i,'').trim();if(q){$('query').value=q;search(q)}else say('No reconocí esa orden. Intenta “busca [tema]”.')}
 async function search(q){q=q.trim();if(!q)return;last=q;let key=localStorage.getItem('yvc_api_key');if(!key){$('key').focus();say('Primero conecta YouTube: pega tu clave API y pulsa Guardar clave.');return}say('Buscando en YouTube…');$('results').innerHTML='';try{let u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key);let r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Error de búsqueda');queue=(d.items||[]).map(v=>({id:v.id.videoId,title:v.snippet.title,channel:v.snippet.channelTitle,thumb:v.snippet.thumbnails.medium.url}));if(!queue.length){say('No encontré videos.');return}queue.forEach((v,i)=>{let el=document.createElement('div');el.className='result';let im=document.createElement('img');im.src=v.thumb;im.alt='';let box=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small'),btn=document.createElement('button');b.textContent=v.title;sm.textContent=v.channel;btn.textContent='Reproducir';btn.onclick=()=>playAt(i);box.append(b,sm);el.append(im,box,btn);$('results').append(el)});say('Selecciona un resultado para reproducirlo aquí.')}catch(e){say('No se pudo buscar: '+e.message)}}
