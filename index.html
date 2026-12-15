@@ -10,7 +10,7 @@
 </style>
 </head>
 <body><main class="wrap">
-<header class="head"><div class="brand"><div class="logo">▶</div><div><h1>YouTube Voice Control</h1><p>Busca y controla videos con tu voz</p></div></div><span class="status-pill" id="compat">Voz española sin conexión</span></header>
+<header class="head"><div class="brand"><div class="logo">▶</div><div><h1>YouTube Voice Control</h1><p>Busca y controla videos con tu voz</p></div></div><span class="status-pill" id="compat">Revisando micrófono…</span></header>
 <div class="grid">
 <section class="card">
 <div class="player" id="player"><div class="empty"><span>▶</span><b>Tu video aparecerá aquí</b><p class="muted">Busca un video y selecciónalo para reproducirlo</p></div></div>
@@ -22,53 +22,20 @@
 <aside class="card">
 <div class="voice"><div class="mic" id="mic">🎙</div><h2>Control por voz</h2><p>Pulsa y di lo que quieres hacer</p><div class="buttons"><button class="primary" id="listen">🎙 Hablar</button><button id="continuous">Escucha continua: no</button></div><div class="heard" id="heard">Aquí aparecerá lo que entendió el dispositivo.</div><div class="status" id="status" aria-live="polite">Listo.</div></div>
 <hr><b>Órdenes disponibles</b><ul class="hint"><li>“Busca música de Juan Gabriel”</li><li>“Pausa” o “continúa”</li><li>“Siguiente” o “anterior”</li><li>“Pantalla completa”</li></ul>
-<hr><section class="api-setup"><h3 style="margin:0 0 7px">Conectar YouTube</h3><p class="hint">Para mostrar resultados y reproducir videos dentro de esta aplicación, pega tu clave gratuita de YouTube Data API. Se guarda solo en este navegador.</p><label for="key">Clave API de YouTube</label><input id="key" type="password" autocomplete="off" placeholder="Pega aquí tu clave API"><div class="buttons"><button class="primary" id="save">Guardar clave</button><button id="clear">Borrar</button></div><p class="hint">¿Aún no tienes clave? <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Abrir Google Cloud Console</a>, crea un proyecto, habilita YouTube Data API v3 y crea una clave API. La cuota gratuita de YouTube tiene límites diarios.</p><p class="hint">El micrófono usa un modelo de español local; la primera descarga queda guardada en este dispositivo.</p></section>
+<hr><details><summary>Configuración opcional</summary><label for="key">Clave de YouTube Data API</label><input id="key" type="password" placeholder="Clave API (opcional)"><p class="hint">Sin clave, la búsqueda se abre en YouTube en otra pestaña. Con una clave gratuita de YouTube Data API, los resultados aparecen aquí y puedes reproducirlos dentro de la aplicación. La clave se guarda solo en este navegador.</p><div class="buttons"><button id="save">Guardar clave</button><button id="clear">Borrar clave</button></div></details>
 </aside></div><p class="foot">El micrófono requiere permiso del navegador y una conexión HTTPS. La disponibilidad de reproducción depende de las restricciones de YouTube.</p>
 </main>
 <script>
-const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,last='',rec=null;
+const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,rec=null,last='';
 const say=t=>$('status').textContent=t;
-const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SpeechRecognition){
- $('compat').textContent='Micrófono disponible';
- rec=new SpeechRecognition();
- rec.lang='es-MX';
- rec.interimResults=false;
- rec.continuous=false;
- rec.onstart=()=>{$('mic').classList.add('active');say('Escuchando… habla ahora.');};
- rec.onend=()=>{$('mic').classList.remove('active');if(continuous){setTimeout(()=>{try{rec.start()}catch(e){}},650)}};
- rec.onerror=e=>{
-  $('mic').classList.remove('active');
-  const errors={ 'no-speech':'El navegador no detectó voz. Comprueba que el micrófono esté captando sonido.', 'not-allowed':'Brave no tiene permiso para usar el micrófono.', 'service-not-allowed':'Brave bloqueó el servicio de reconocimiento de voz.', 'network':'El servicio de reconocimiento de voz no responde por la red.' };
-  say(errors[e.error]||('Error de micrófono: '+e.error));
- };
- rec.onresult=e=>{
-  const t=e.results[e.results.length-1][0].transcript.trim();
-  $('heard').textContent='“'+t+'”';
-  command(t);
- };
-}else{
- $('compat').textContent='Voz no disponible';
- $('listen').disabled=true;
- say('Este navegador no ofrece reconocimiento de voz. Actualiza Brave o revisa sus permisos.');
-}
-$('listen').onclick=()=>{
- if(!rec)return;
- continuous=false;
- try{rec.start()}catch(e){say('El micrófono ya está activo.');}
-};
-$('continuous').onclick=()=>{
- if(!rec)return;
- continuous=!continuous;
- $('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');
- if(continuous){try{rec.start()}catch(e){}}
- else{try{rec.stop()}catch(e){}}
-};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){$('compat').textContent='Micrófono compatible';rec=new SR();rec.lang='es-MX';rec.interimResults=false;rec.continuous=false;rec.onstart=()=>$('mic').classList.add('active');rec.onend=()=>{$('mic').classList.remove('active');if(continuous)setTimeout(()=>{try{rec.start()}catch(e){}},500)};rec.onerror=e=>say('Error de micrófono: '+e.error+'. Revisa los permisos.');rec.onresult=e=>{let t=e.results[e.results.length-1][0].transcript.trim();$('heard').textContent='“'+t+'”';command(t)}}else{$('compat').textContent='Voz no disponible';$('listen').disabled=true;say('Usa Chrome o Edge actualizado para el control por voz.')}
+function listen(){if(!rec)return;try{rec.start()}catch(e){say('El micrófono ya está activo.')}}$('listen').onclick=()=>listen();$('continuous').onclick=()=>{continuous=!continuous;$('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');if(continuous)listen();else try{rec.stop()}catch(e){}};
 function command(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(/\b(pausa|pausar|deten|detener|stop)\b/.test(t)){pause();return}if(/\b(continua|reanuda|reproducir|play)\b/.test(t)&&!/(busca|buscar|pon|reproduce)/.test(t)){play();return}if(/\b(siguiente|otra cancion|next)\b/.test(t)){next();return}if(/\b(anterior|atras)\b/.test(t)){previous();return}if(/pantalla completa/.test(t)){full();return}let q=raw.replace(/^(por favor\s+)?(youtube\s+)?(busca|buscar|ponme|pon|reproduce|quiero escuchar|quiero oir)\s+/i,'').trim();if(q){$('query').value=q;search(q)}else say('No reconocí esa orden. Intenta “busca [tema]”.')}
-async function search(q){q=q.trim();if(!q)return;last=q;let key=localStorage.getItem('yvc_api_key');if(!key){$('key').focus();say('Primero conecta YouTube: pega tu clave API y pulsa Guardar clave.');return}say('Buscando en YouTube…');$('results').innerHTML='';try{let u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key);let r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Error de búsqueda');queue=(d.items||[]).map(v=>({id:v.id.videoId,title:v.snippet.title,channel:v.snippet.channelTitle,thumb:v.snippet.thumbnails.medium.url}));if(!queue.length){say('No encontré videos.');return}queue.forEach((v,i)=>{let el=document.createElement('div');el.className='result';let im=document.createElement('img');im.src=v.thumb;im.alt='';let box=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small'),btn=document.createElement('button');b.textContent=v.title;sm.textContent=v.channel;btn.textContent='Reproducir';btn.onclick=()=>playAt(i);box.append(b,sm);el.append(im,box,btn);$('results').append(el)});say('Selecciona un resultado para reproducirlo aquí.')}catch(e){say('No se pudo buscar: '+e.message)}}
+async function search(q){q=q.trim();if(!q)return;last=q;let key=localStorage.getItem('yvc_api_key');if(!key){window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank','noopener');say('Abrí los resultados de YouTube en otra pestaña. Para reproducir dentro de esta página, agrega una clave API opcional.');return}say('Buscando…');$('results').innerHTML='';try{let u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key);let r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Error de búsqueda');queue=(d.items||[]).map(v=>({id:v.id.videoId,title:v.snippet.title,channel:v.snippet.channelTitle,thumb:v.snippet.thumbnails.medium.url}));if(!queue.length){say('No encontré videos.');return}queue.forEach((v,i)=>{let el=document.createElement('div');el.className='result';let im=document.createElement('img');im.src=v.thumb;im.alt='';let box=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small'),btn=document.createElement('button');b.textContent=v.title;sm.textContent=v.channel;btn.textContent='Reproducir';btn.onclick=()=>playAt(i);box.append(b,sm);el.append(im,box,btn);$('results').append(el)});say('Selecciona un resultado para reproducirlo aquí.')}catch(e){say('No se pudo buscar: '+e.message)}}
 function loadApi(){if(window.YT&&YT.Player)return;let s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}window.onYouTubeIframeAPIReady=()=>{};
 function playAt(i){let v=queue[i];if(!v)return;pos=i;$('track').textContent=v.title;$('channel').textContent=v.channel;$('player').innerHTML='<div id="ytframe" style="width:100%;height:100%"></div>';loadApi();let tries=0,tm=setInterval(()=>{if(window.YT&&YT.Player){clearInterval(tm);if(yt)try{yt.destroy()}catch(e){}yt=new YT.Player('ytframe',{videoId:v.id,width:'100%',height:'100%',playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:e=>{e.target.playVideo();say('Reproduciendo.');},onStateChange:e=>{if(e.data===0)next()},onError:e=>say('YouTube no permitió reproducir este video. Prueba otro.')}})}else if(++tries>50){clearInterval(tm);say('No se pudo cargar el reproductor de YouTube.')}} ,200)}
 function play(){if(yt&&yt.playVideo){yt.playVideo();say('Reproducción solicitada.')}else if(last)search(last);else say('Primero busca un video.')}function pause(){if(yt&&yt.pauseVideo){yt.pauseVideo();say('En pausa.')}else say('No hay video reproduciéndose.')}function next(){if(pos>=0&&pos<queue.length-1)playAt(pos+1);else say('No hay siguiente video en esta lista.')}function previous(){if(pos>0)playAt(pos-1);else say('No hay video anterior.')}
 async function full(){let el=$('player');try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else say('Tu navegador no admite pantalla completa.')}catch(e){say('El navegador bloqueó la pantalla completa.')}}$('search').onclick=()=>search($('query').value);$('query').onkeydown=e=>{if(e.key==='Enter')search($('query').value)};$('play').onclick=play;$('pause').onclick=pause;$('next').onclick=next;$('prev').onclick=previous;$('full').onclick=full;
-$('save').onclick=()=>{let k=$('key').value.trim();if(!k){say('Pega una clave API antes de guardarla.');return}localStorage.setItem('yvc_api_key',k);say('Clave guardada. Ya puedes buscar y reproducir videos aquí.')};$('clear').onclick=()=>{localStorage.removeItem('yvc_api_key');$('key').value='';say('Clave eliminada. Para buscar dentro de la aplicación, conecta otra clave API.')};$('key').value=localStorage.getItem('yvc_api_key')||'';
+$('save').onclick=()=>{let k=$('key').value.trim();if(!k){say('Pega una clave API antes de guardarla.');return}localStorage.setItem('yvc_api_key',k);say('Clave guardada en este navegador.')};$('clear').onclick=()=>{localStorage.removeItem('yvc_api_key');$('key').value='';say('Clave eliminada.')};$('key').value=localStorage.getItem('yvc_api_key')||'';
 </script></body></html>
