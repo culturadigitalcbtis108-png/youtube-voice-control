@@ -55,8 +55,18 @@ async function startOfflineMic(){
  try{
   if(!voskModel)await prepareLocalSpeech();
   if(!voskModel)throw Error('No se pudo cargar el modelo español.');
-  say('Solicitando permiso del micrófono…');
-  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1},video:false});
+  say('Solicitando permiso del micrófono… Si Brave muestra una ventana, pulsa Permitir.');
+  const micRequest=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1},video:false});
+  let permissionTimer;
+  try{
+   micStream=await Promise.race([
+    micRequest,
+    new Promise((_,reject)=>{permissionTimer=setTimeout(()=>reject(new Error('Brave no respondió al permiso en 15 segundos. Abre el icono de controles del sitio junto a la dirección, permite Micrófono y vuelve a intentarlo.')),15000)})
+   ]);
+  }catch(err){
+   micRequest.then(stream=>stream.getTracks().forEach(track=>track.stop())).catch(()=>{});
+   throw err;
+  }finally{clearTimeout(permissionTimer)}
   try{audioCtx=new AudioContext({sinkId:{type:'none'}})}catch(e){audioCtx=new AudioContext()}
   await audioCtx.resume();
   micNode=audioCtx.createMediaStreamSource(micStream);
@@ -71,7 +81,7 @@ async function startOfflineMic(){
   micNode.connect(transferer);
   $('mic').classList.add('active');
   say(continuous?'Escuchando continuamente en español…':'Escuchando en español…');
- }catch(e){stopOfflineMic();say('Error de micrófono: '+(e.message||e)+'. Revisa el permiso del sitio en Brave.')}
+ }catch(e){stopOfflineMic();let msg=e.name==='NotAllowedError'?'Brave bloqueó el micrófono. Abre el icono de controles del sitio junto a la dirección, cambia Micrófono a Permitir y recarga.':e.name==='NotFoundError'?'No se detectó un micrófono conectado.':(e.message||e);say('Error de micrófono: '+msg)}
  finally{voiceBusy=false}
 }
 function stopOfflineMic(){
