@@ -10,7 +10,7 @@
 </style>
 </head>
 <body><main class="wrap">
-<header class="head"><div class="brand"><div class="logo">▶</div><div><h1>YouTube Voice Control</h1><p>Busca y controla videos con tu voz</p></div></div><span class="status-pill" id="compat">Revisando micrófono…</span></header>
+<header class="head"><div class="brand"><div class="logo">▶</div><div><h1>YouTube Voice Control</h1><p>Busca y controla videos con tu voz</p></div></div><span class="status-pill" id="compat">Voz española sin conexión</span></header>
 <div class="grid">
 <section class="card">
 <div class="player" id="player"><div class="empty"><span>▶</span><b>Tu video aparecerá aquí</b><p class="muted">Busca un video y selecciónalo para reproducirlo</p></div></div>
@@ -20,50 +20,71 @@
 <div class="results" id="results"></div>
 </section>
 <aside class="card">
-<div class="voice"><div class="mic" id="mic">🎙</div><h2>Control por voz</h2><p>Pulsa y di lo que quieres hacer</p><div class="buttons"><button class="primary" id="listen">🎙 Hablar</button><button id="prepareLocal">Preparar voz local</button><button id="continuous">Escucha continua: no</button></div><div class="heard" id="heard">Aquí aparecerá lo que entendió el dispositivo.</div><div class="status" id="status" aria-live="polite">Listo.</div></div>
+<div class="voice"><div class="mic" id="mic">🎙</div><h2>Control por voz</h2><p>Pulsa y di lo que quieres hacer</p><div class="buttons"><button class="primary" id="listen">🎙 Hablar</button><button id="prepareLocal">Cargar voz española</button><button id="continuous">Escucha continua: no</button></div><div class="heard" id="heard">Aquí aparecerá lo que entendió el dispositivo.</div><div class="status" id="status" aria-live="polite">Listo.</div></div>
 <hr><b>Órdenes disponibles</b><ul class="hint"><li>“Busca música de Juan Gabriel”</li><li>“Pausa” o “continúa”</li><li>“Siguiente” o “anterior”</li><li>“Pantalla completa”</li></ul>
-<hr><details><summary>Configuración opcional</summary><label for="key">Clave de YouTube Data API</label><input id="key" type="password" placeholder="Clave API (opcional)"><p class="hint">Sin clave, la búsqueda se abre en YouTube en otra pestaña. Con una clave gratuita de YouTube Data API, los resultados aparecen aquí y puedes reproducirlos dentro de la aplicación. La clave se guarda solo en este navegador.</p><div class="buttons"><button id="save">Guardar clave</button><button id="clear">Borrar clave</button></div></details>
+<hr><details><summary>Configuración opcional</summary><label for="key">Clave de YouTube Data API</label><input id="key" type="password" placeholder="Clave API (opcional)"><p class="hint">El reconocimiento de voz en español funciona en este navegador con un modelo local. La primera carga descarga aproximadamente 40 MB, después queda guardado en el dispositivo. Sin clave API, las búsquedas se abren en YouTube en otra pestaña.</p><div class="buttons"><button id="save">Guardar clave</button><button id="clear">Borrar clave</button></div></details>
 </aside></div><p class="foot">El micrófono requiere permiso del navegador y una conexión HTTPS. La disponibilidad de reproducción depende de las restricciones de YouTube.</p>
 </main>
+<script src="https://cdn.jsdelivr.net/gh/msqr1/Vosklet@1.2.1/Examples/Vosklet.js" defer></script>
+<script src="AddCOI.js"></script>
 <script>
-const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,rec=null,last='',localReady=false;
+const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,last='',voskModule=null,voskModel=null,recognizer=null,audioCtx=null,micStream=null,micNode=null,transferer=null,voiceBusy=false;
 const say=t=>$('status').textContent=t;
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const MODEL_URL='https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-es-0.42.tar.gz';
 async function prepareLocalSpeech(){
- if(!SR){say('Este navegador no ofrece reconocimiento de voz. Usa Chrome actualizado.');return}
- if(typeof SR.available!=='function'||typeof SR.install!=='function'){
-  say('Tu versión de Chrome no admite voz local. Actualiza Chrome; no activaré el reconocimiento en red.');
-  return;
- }
+ if(!navigator.mediaDevices?.getUserMedia){say('Este navegador no permite acceder al micrófono. Abre la página con HTTPS y habilita el micrófono en Brave.');return}
  try{
-  say('Comprobando el paquete de voz español…');
-  let state=await SR.available({langs:['es-MX','es'],processLocally:true});
-  if(state==='downloadable'||state==='downloading'){
-   say('Descargando el paquete de voz español para uso local…');
-   const ok=await SR.install({langs:['es-MX','es'],processLocally:true});
-   if(!ok){say('No se pudo instalar el paquete de voz. Revisa tu conexión e inténtalo otra vez.');return}
-  }else if(state!=='available'){
-   say('El reconocimiento local en español no está disponible en este dispositivo.');
-   return;
+  $('prepareLocal').disabled=true;
+  say('Preparando el motor de voz…');
+  if(!voskModule){
+   if(typeof loadVosklet!=='function')throw Error('No se pudo cargar el motor Vosklet. Recarga la página e inténtalo de nuevo.');
+   voskModule=await loadVosklet();
   }
-  localReady=true;
-  $('compat').textContent='Voz local preparada';
-  say('Voz local preparada. Ya puedes pulsar Hablar.');
- }catch(e){say('No se pudo preparar la voz local: '+(e.message||e))}
+  if(!voskModel){
+   say('Descargando el modelo de español (aprox. 40 MB). Solo se hace la primera vez…');
+   voskModel=await voskModule.createModel(MODEL_URL,'vosk-model-small-es-0.42','yvc-es-042-v1');
+  }
+  $('compat').textContent='Voz española lista';
+  say('Modelo de español preparado y guardado en este dispositivo.');
+ }catch(e){say('No se pudo preparar la voz: '+(e.message||e));}
+ finally{$('prepareLocal').disabled=false}
 }
-if(SR){
- $('compat').textContent='Voz local por preparar';
- rec=new SR();rec.lang='es-MX';rec.interimResults=false;rec.continuous=false;
- try{rec.processLocally=true}catch(e){}
- rec.onstart=()=>$('mic').classList.add('active');
- rec.onend=()=>{$('mic').classList.remove('active');if(continuous&&localReady)setTimeout(()=>{try{rec.start()}catch(e){}},500)};
- rec.onerror=e=>{continuous=false;$('continuous').textContent='Escucha continua: no';say('Falló el reconocimiento local ('+e.error+'). Revisa el micrófono y la disponibilidad del idioma.')};
- rec.onresult=e=>{let t=e.results[e.results.length-1][0].transcript.trim();$('heard').textContent='“'+t+'”';command(t)};
-}else{$('compat').textContent='Voz no disponible';$('listen').disabled=true;$('prepareLocal').disabled=true;say('Usa Chrome actualizado para el control por voz.')}
-function listen(){if(!rec)return;if(!localReady){say('Primero pulsa “Preparar voz local”.');return}try{rec.start()}catch(e){say('El micrófono ya está activo o el navegador lo bloqueó.')}}
+async function startOfflineMic(){
+ if(voiceBusy)return;
+ voiceBusy=true;
+ try{
+  if(!voskModel)await prepareLocalSpeech();
+  if(!voskModel)throw Error('No se pudo cargar el modelo español.');
+  say('Solicitando permiso del micrófono…');
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1},video:false});
+  try{audioCtx=new AudioContext({sinkId:{type:'none'}})}catch(e){audioCtx=new AudioContext()}
+  await audioCtx.resume();
+  micNode=audioCtx.createMediaStreamSource(micStream);
+  recognizer=await voskModule.createRecognizer(voskModel,audioCtx.sampleRate);
+  recognizer.addEventListener('partialResult',ev=>{let p=ev.detail?.result?.partial||'';if(p)$('heard').textContent='… '+p});
+  recognizer.addEventListener('result',ev=>{
+   const text=ev.detail?.result?.text?.trim();
+   if(text){$('heard').textContent='“'+text+'”';command(text);if(!continuous)stopOfflineMic()}
+  });
+  transferer=await voskModule.createTransferer(audioCtx,128*150);
+  transferer.port.onmessage=ev=>{if(recognizer)recognizer.acceptWaveform(ev.data)};
+  micNode.connect(transferer);
+  $('mic').classList.add('active');
+  say(continuous?'Escuchando continuamente en español…':'Escuchando en español…');
+ }catch(e){stopOfflineMic();say('Error de micrófono: '+(e.message||e)+'. Revisa el permiso del sitio en Brave.')}
+ finally{voiceBusy=false}
+}
+function stopOfflineMic(){
+ try{if(micStream)micStream.getTracks().forEach(t=>t.stop())}catch(e){}
+ try{if(micNode)micNode.disconnect()}catch(e){}
+ try{if(transferer)transferer.disconnect()}catch(e){}
+ try{if(audioCtx)audioCtx.close()}catch(e){}
+ micStream=null;micNode=null;transferer=null;audioCtx=null;recognizer=null;
+ $('mic').classList.remove('active');
+}
 $('prepareLocal').onclick=prepareLocalSpeech;
-$('listen').onclick=()=>listen();
-$('continuous').onclick=()=>{if(!localReady){say('Primero prepara la voz local.');return}continuous=!continuous;$('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');if(continuous)listen();else try{rec.stop()}catch(e){}};
+$('listen').onclick=()=>{if(micStream){stopOfflineMic();say('Micrófono detenido.')}else{continuous=false;startOfflineMic()}};
+$('continuous').onclick=()=>{continuous=!continuous;$('continuous').textContent='Escucha continua: '+(continuous?'sí':'no');if(continuous){if(!micStream)startOfflineMic()}else{stopOfflineMic();say('Escucha continua desactivada.')}};
 function command(raw){let t=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(/\b(pausa|pausar|deten|detener|stop)\b/.test(t)){pause();return}if(/\b(continua|reanuda|reproducir|play)\b/.test(t)&&!/(busca|buscar|pon|reproduce)/.test(t)){play();return}if(/\b(siguiente|otra cancion|next)\b/.test(t)){next();return}if(/\b(anterior|atras)\b/.test(t)){previous();return}if(/pantalla completa/.test(t)){full();return}let q=raw.replace(/^(por favor\s+)?(youtube\s+)?(busca|buscar|ponme|pon|reproduce|quiero escuchar|quiero oir)\s+/i,'').trim();if(q){$('query').value=q;search(q)}else say('No reconocí esa orden. Intenta “busca [tema]”.')}
 async function search(q){q=q.trim();if(!q)return;last=q;let key=localStorage.getItem('yvc_api_key');if(!key){window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank','noopener');say('Abrí los resultados de YouTube en otra pestaña. Para reproducir dentro de esta página, agrega una clave API opcional.');return}say('Buscando…');$('results').innerHTML='';try{let u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key);let r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.error?.message||'Error de búsqueda');queue=(d.items||[]).map(v=>({id:v.id.videoId,title:v.snippet.title,channel:v.snippet.channelTitle,thumb:v.snippet.thumbnails.medium.url}));if(!queue.length){say('No encontré videos.');return}queue.forEach((v,i)=>{let el=document.createElement('div');el.className='result';let im=document.createElement('img');im.src=v.thumb;im.alt='';let box=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small'),btn=document.createElement('button');b.textContent=v.title;sm.textContent=v.channel;btn.textContent='Reproducir';btn.onclick=()=>playAt(i);box.append(b,sm);el.append(im,box,btn);$('results').append(el)});say('Selecciona un resultado para reproducirlo aquí.')}catch(e){say('No se pudo buscar: '+e.message)}}
 function loadApi(){if(window.YT&&YT.Player)return;let s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}window.onYouTubeIframeAPIReady=()=>{};
