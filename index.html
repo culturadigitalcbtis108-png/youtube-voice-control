@@ -30,7 +30,7 @@
 <script>
 const $=id=>document.getElementById(id);let yt=null,queue=[],pos=-1,continuous=false,last='',voskModule=null,voskModel=null,recognizer=null,audioCtx=null,micStream=null,micNode=null,transferer=null,voiceBusy=false;
 const say=t=>$('status').textContent=t;
-const MODEL_URL='https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-es-0.42.tar.gz';
+const MODEL_URL='https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-es-0.3.tar.gz';
 async function prepareLocalSpeech(){
  if(!navigator.mediaDevices?.getUserMedia){say('Este navegador no permite acceder al micrófono. Abre la página con HTTPS y habilita el micrófono en Brave.');return}
  try{
@@ -41,8 +41,8 @@ async function prepareLocalSpeech(){
    voskModule=await loadVosklet();
   }
   if(!voskModel){
-   say('Descargando el modelo de español (aprox. 40 MB). Solo se hace la primera vez…');
-   voskModel=await voskModule.createModel(MODEL_URL,'vosk-model-small-es-0.42','yvc-es-042-v1');
+   say('Descargando el modelo de español (descarga inicial). Solo se hace la primera vez…');
+   voskModel=await voskModule.createModel(MODEL_URL,'vosk-model-small-es-0.3','yvc-es-03-v1');
   }
   $('compat').textContent='Voz española lista';
   say('Modelo de español preparado y guardado en este dispositivo.');
